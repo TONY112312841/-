@@ -47,8 +47,14 @@ const currencyFormatter = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 1,
 });
 
-const EXPORT_IMAGE_WIDTH = 96;
-const EXPORT_IMAGE_HEIGHT = 72;
+const EXPORT_IMAGE_WIDTH = 128;
+const EXPORT_IMAGE_HEIGHT = 88;
+const EXPORT_IMAGE_FETCH_WIDTH = 420;
+const EXPORT_IMAGE_FETCH_HEIGHT = 320;
+const XLSX_IMAGE_COLUMN_WIDTH = 20;
+const XLSX_IMAGE_CELL_WIDTH = 145;
+const XLSX_IMAGE_ROW_HEIGHT = 76;
+const XLSX_IMAGE_CELL_HEIGHT = Math.round(XLSX_IMAGE_ROW_HEIGHT * 4 / 3);
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -405,11 +411,65 @@ function getExportImageUrl(imageUrl) {
   if (!imageUrl) return '';
   try {
     const url = new URL(imageUrl);
-    url.search = `imageMogr2/thumbnail/!${EXPORT_IMAGE_WIDTH}x${EXPORT_IMAGE_HEIGHT}r/format/png&v=3`;
+    url.search = `imageMogr2/thumbnail/${EXPORT_IMAGE_FETCH_WIDTH}x${EXPORT_IMAGE_FETCH_HEIGHT}r/format/png&v=4`;
     return url.toString();
   } catch {
     return imageUrl;
   }
+}
+
+function getBlobImageSize(blob) {
+  if (window.createImageBitmap) {
+    return window.createImageBitmap(blob).then((bitmap) => {
+      const size = { width: bitmap.width, height: bitmap.height };
+      if (bitmap.close) bitmap.close();
+      return size;
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: image.naturalWidth || image.width, height: image.naturalHeight || image.height });
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片尺寸读取失败'));
+    };
+    image.src = url;
+  });
+}
+
+function getRemoteImageSize(imageUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const timer = setTimeout(() => reject(new Error('图片加载超时')), 12000);
+    image.onload = () => {
+      clearTimeout(timer);
+      resolve({ width: image.naturalWidth || image.width, height: image.naturalHeight || image.height });
+    };
+    image.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('图片加载失败'));
+    };
+    image.src = imageUrl;
+  });
+}
+
+function fitImageInCell(width, height) {
+  const safeWidth = Number(width) > 0 ? Number(width) : EXPORT_IMAGE_WIDTH;
+  const safeHeight = Number(height) > 0 ? Number(height) : EXPORT_IMAGE_HEIGHT;
+  const scale = Math.min(EXPORT_IMAGE_WIDTH / safeWidth, EXPORT_IMAGE_HEIGHT / safeHeight);
+  const displayWidth = Math.round(safeWidth * scale);
+  const displayHeight = Math.round(safeHeight * scale);
+  return {
+    width: displayWidth,
+    height: displayHeight,
+    offsetX: Math.max(0, Math.round((XLSX_IMAGE_CELL_WIDTH - displayWidth) / 2)),
+    offsetY: Math.max(0, Math.round((XLSX_IMAGE_CELL_HEIGHT - displayHeight) / 2)),
+  };
 }
 
 function blobToDataUrl(blob) {
@@ -457,7 +517,7 @@ function buildExportTable(imageMap = new Map()) {
       <td class="index-cell">${index + 1}</td>
       <td>${escapeHtml(row.model)}</td>
       <td>${escapeHtml(row.name)}</td>
-      <td class="picture-cell">${row.image ? `<img class="product-photo" src="${escapeHtml(imageMap.get(row.rowId) || getExportImageUrl(row.image))}" width="${EXPORT_IMAGE_WIDTH}" height="${EXPORT_IMAGE_HEIGHT}">` : ''}</td>
+      <td class="picture-cell">${row.image ? `<img class="product-photo" src="${escapeHtml(imageMap.get(row.rowId) || getExportImageUrl(row.image))}" style="max-width:${EXPORT_IMAGE_WIDTH}px;max-height:${EXPORT_IMAGE_HEIGHT}px;width:auto;height:auto;object-fit:contain;">` : ''}</td>
       <td>${escapeHtml(row.size)}</td>
       <td>${escapeHtml(row.weight)}</td>
       <td>${Number(row.unitPrice || 0)}</td>
@@ -577,18 +637,55 @@ async function buildXlsxImages() {
     .filter((item) => item.row.image);
 
   const images = await Promise.all(rowsWithImages.map(async ({ row, index }, imageIndex) => {
-    const response = await fetch(getExportImageUrl(row.image), { mode: 'cors' });
-    if (!response.ok) throw new Error(`图片读取失败：${row.model || row.name}`);
-    return {
+    const exportUrl = getExportImageUrl(row.image);
+    const baseImage = {
       rowId: row.rowId,
       rowIndex: 3 + index,
       name: `image${imageIndex + 1}.png`,
       relationshipId: `rId${imageIndex + 1}`,
-      bytes: new Uint8Array(await response.arrayBuffer()),
     };
+
+    try {
+      const response = await fetch(exportUrl, { mode: 'cors' });
+      if (!response.ok) throw new Error(`图片读取失败：${row.model || row.name}`);
+      const blob = await response.blob();
+      const size = await getBlobImageSize(blob);
+      const fit = fitImageInCell(size.width, size.height);
+      return {
+        ...baseImage,
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        width: fit.width,
+        height: fit.height,
+        offsetX: fit.offsetX,
+        offsetY: fit.offsetY,
+      };
+    } catch {
+      try {
+        const size = await getRemoteImageSize(exportUrl);
+        const fit = fitImageInCell(size.width, size.height);
+        return {
+          ...baseImage,
+          externalUrl: exportUrl,
+          width: fit.width,
+          height: fit.height,
+          offsetX: fit.offsetX,
+          offsetY: fit.offsetY,
+        };
+      } catch {
+        const fit = fitImageInCell(EXPORT_IMAGE_WIDTH, EXPORT_IMAGE_HEIGHT);
+        return {
+          ...baseImage,
+          externalUrl: exportUrl,
+          width: fit.width,
+          height: fit.height,
+          offsetX: fit.offsetX,
+          offsetY: fit.offsetY,
+        };
+      }
+    }
   }));
 
-  return images;
+  return images.filter(Boolean);
 }
 
 function buildXlsxSheetXml(images) {
@@ -617,7 +714,7 @@ function buildXlsxSheetXml(images) {
       xmlNumberCell(7, rowIndex, row.qty, 4),
       xmlNumberCell(8, rowIndex, rowTotal(row), 5),
     ];
-    rows.push(`<row r="${rowIndex}" ht="64" customHeight="1">${cells.join('')}</row>`);
+    rows.push(`<row r="${rowIndex}" ht="${XLSX_IMAGE_ROW_HEIGHT}" customHeight="1">${cells.join('')}</row>`);
   });
 
   rows.push(`<row r="${totalRow}" ht="24" customHeight="1">${xmlInlineCell(0, totalRow, '此价格不含税运', 6)}${xmlInlineCell(6, totalRow, '总计', 7)}${xmlNumberCell(8, totalRow, quoteTotal(), 5)}</row>`);
@@ -640,7 +737,7 @@ function buildXlsxSheetXml(images) {
     <col min="1" max="1" width="6" customWidth="1"/>
     <col min="2" max="2" width="11" customWidth="1"/>
     <col min="3" max="3" width="22" customWidth="1"/>
-    <col min="4" max="4" width="18" customWidth="1"/>
+    <col min="4" max="4" width="${XLSX_IMAGE_COLUMN_WIDTH}" customWidth="1"/>
     <col min="5" max="5" width="30" customWidth="1"/>
     <col min="6" max="6" width="13" customWidth="1"/>
     <col min="7" max="7" width="11" customWidth="1"/>
@@ -696,20 +793,24 @@ function buildXlsxStylesXml() {
 
 function buildXlsxDrawingXml(images) {
   const emuPerPixel = 9525;
-  const cx = EXPORT_IMAGE_WIDTH * emuPerPixel;
-  const cy = EXPORT_IMAGE_HEIGHT * emuPerPixel;
 
-  const anchors = images.map((image, index) => `
+  const anchors = images.map((image, index) => {
+    const cx = Math.round(image.width * emuPerPixel);
+    const cy = Math.round(image.height * emuPerPixel);
+    const colOff = Math.round(image.offsetX * emuPerPixel);
+    const rowOff = Math.round(image.offsetY * emuPerPixel);
+    return `
   <xdr:oneCellAnchor>
-    <xdr:from><xdr:col>3</xdr:col><xdr:colOff>${8 * emuPerPixel}</xdr:colOff><xdr:row>${image.rowIndex}</xdr:row><xdr:rowOff>${4 * emuPerPixel}</xdr:rowOff></xdr:from>
+    <xdr:from><xdr:col>3</xdr:col><xdr:colOff>${colOff}</xdr:colOff><xdr:row>${image.rowIndex}</xdr:row><xdr:rowOff>${rowOff}</xdr:rowOff></xdr:from>
     <xdr:ext cx="${cx}" cy="${cy}"/>
     <xdr:pic>
       <xdr:nvPicPr><xdr:cNvPr id="${index + 1}" name="产品图片 ${index + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>
-      <xdr:blipFill><a:blip r:embed="${image.relationshipId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
+      <xdr:blipFill><a:blip ${image.bytes ? 'r:embed' : 'r:link'}="${image.relationshipId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
       <xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>
     </xdr:pic>
     <xdr:clientData/>
-  </xdr:oneCellAnchor>`).join('');
+  </xdr:oneCellAnchor>`;
+  }).join('');
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors}
@@ -773,11 +874,13 @@ function buildXlsxZipFiles(images) {
       name: 'xl/drawings/_rels/drawing1.xml.rels',
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${images.map((image) => `<Relationship Id="${image.relationshipId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${image.name}"/>`).join('')}
+  ${images.map((image) => image.bytes
+    ? `<Relationship Id="${image.relationshipId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${image.name}"/>`
+    : `<Relationship Id="${image.relationshipId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${escapeXml(image.externalUrl)}" TargetMode="External"/>`).join('')}
 </Relationships>`,
     });
     images.forEach((image) => {
-      files.push({ name: `xl/media/${image.name}`, content: image.bytes });
+      if (image.bytes) files.push({ name: `xl/media/${image.name}`, content: image.bytes });
     });
   }
 

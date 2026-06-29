@@ -22,7 +22,7 @@
 }
 
 body {
-  min-width: 1120px;
+  min-width: 0;
   margin: 0;
   background:
     linear-gradient(90deg, rgba(29, 36, 38, .035) 1px, transparent 1px),
@@ -139,6 +139,7 @@ img {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
@@ -166,11 +167,12 @@ h1 {
 
 .topbar__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   color: var(--muted);
   font-size: 13px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .topbar__meta span {
@@ -182,7 +184,7 @@ h1 {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 360px minmax(720px, 1fr);
+  grid-template-columns: 360px minmax(0, 1fr);
   gap: 18px;
   padding: 18px;
 }
@@ -414,6 +416,7 @@ h1 {
 }
 
 .quote-panel {
+  min-width: 0;
   min-height: calc(100vh - 114px);
 }
 
@@ -486,6 +489,7 @@ h1 {
 
 .table-wrap {
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table {
@@ -523,6 +527,7 @@ th {
 
 .quote-image-cell {
   padding: 4px;
+  text-align: center;
 }
 
 .quote-image {
@@ -680,11 +685,23 @@ th {
   margin-top: 16px;
 }
 
-@media (max-width: 760px) {
-  body {
-    min-width: 0;
+@media (max-width: 1080px) {
+  .app-shell {
+    grid-template-columns: 1fr;
   }
 
+  .search-panel {
+    position: static;
+    height: auto;
+    min-height: 0;
+  }
+
+  .quote-panel {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 760px) {
   .topbar {
     position: static;
     align-items: flex-start;
@@ -692,15 +709,17 @@ th {
     padding: 18px;
   }
 
-  .app-shell {
-    grid-template-columns: 1fr;
-    padding: 12px;
+  .topbar__meta {
+    width: 100%;
   }
 
-  .search-panel {
-    position: static;
-    height: auto;
-    min-height: 0;
+  .topbar__meta span,
+  .topbar__meta button {
+    flex: 1 1 auto;
+  }
+
+  .app-shell {
+    padding: 10px;
   }
 
   .quote-toolbar {
@@ -718,6 +737,29 @@ th {
 
   .toolbar-actions button {
     flex: 1 1 120px;
+  }
+
+  .quote-sheet {
+    margin: 8px;
+  }
+
+  table {
+    min-width: 960px;
+    font-size: 12px;
+  }
+
+  th,
+  td {
+    padding: 6px;
+  }
+
+  .result-item {
+    grid-template-columns: 64px 1fr;
+  }
+
+  .result-image {
+    width: 64px;
+    height: 64px;
   }
 
   .custom-grid {
