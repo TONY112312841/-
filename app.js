@@ -47,13 +47,13 @@ const currencyFormatter = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 1,
 });
 
-const EXPORT_IMAGE_WIDTH = 128;
-const EXPORT_IMAGE_HEIGHT = 88;
-const EXPORT_IMAGE_FETCH_WIDTH = 420;
-const EXPORT_IMAGE_FETCH_HEIGHT = 320;
-const XLSX_IMAGE_COLUMN_WIDTH = 20;
-const XLSX_IMAGE_CELL_WIDTH = 145;
-const XLSX_IMAGE_ROW_HEIGHT = 76;
+const EXPORT_IMAGE_WIDTH = 170;
+const EXPORT_IMAGE_HEIGHT = 120;
+const EXPORT_IMAGE_FETCH_WIDTH = 720;
+const EXPORT_IMAGE_FETCH_HEIGHT = 540;
+const XLSX_IMAGE_COLUMN_WIDTH = 26;
+const XLSX_IMAGE_CELL_WIDTH = 190;
+const XLSX_IMAGE_ROW_HEIGHT = 95;
 const XLSX_IMAGE_CELL_HEIGHT = Math.round(XLSX_IMAGE_ROW_HEIGHT * 4 / 3);
 
 function escapeHtml(value) {
@@ -442,6 +442,94 @@ function getBlobImageSize(blob) {
   });
 }
 
+function loadBlobImage(blob) {
+  if (window.createImageBitmap) {
+    return window.createImageBitmap(blob);
+  }
+
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片加载失败'));
+    };
+    image.src = url;
+  });
+}
+
+function canvasToPngBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('图片处理失败'));
+    }, 'image/png');
+  });
+}
+
+async function prepareExportImageBlob(blob) {
+  const image = await loadBlobImage(blob);
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext && canvas.getContext('2d', { willReadFrequently: true });
+    if (!context || !width || !height) throw new Error('canvas unsupported');
+
+    canvas.width = width;
+    canvas.height = height;
+    context.drawImage(image, 0, 0);
+    if (image.close) image.close();
+
+    const pixels = context.getImageData(0, 0, width, height).data;
+    let left = width;
+    let top = height;
+    let right = -1;
+    let bottom = -1;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (pixels[(y * width + x) * 4 + 3] > 8) {
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+        }
+      }
+    }
+
+    if (right < left || bottom < top) return { blob, width, height };
+
+    const padding = Math.max(10, Math.round(Math.min(width, height) * 0.025));
+    const cropLeft = Math.max(0, left - padding);
+    const cropTop = Math.max(0, top - padding);
+    const cropRight = Math.min(width, right + 1 + padding);
+    const cropBottom = Math.min(height, bottom + 1 + padding);
+    const cropWidth = cropRight - cropLeft;
+    const cropHeight = cropBottom - cropTop;
+
+    if (cropWidth >= width * 0.98 && cropHeight >= height * 0.98) {
+      return { blob, width, height };
+    }
+
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = cropWidth;
+    cropCanvas.height = cropHeight;
+    const cropContext = cropCanvas.getContext('2d');
+    if (!cropContext) throw new Error('canvas unsupported');
+    cropContext.drawImage(canvas, cropLeft, cropTop, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+    const croppedBlob = await canvasToPngBlob(cropCanvas);
+    return { blob: croppedBlob, width: cropWidth, height: cropHeight };
+  } catch {
+    if (image.close) image.close();
+    return { blob, width, height };
+  }
+}
+
 function getRemoteImageSize(imageUrl) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -649,11 +737,11 @@ async function buildXlsxImages() {
       const response = await fetch(exportUrl, { mode: 'cors' });
       if (!response.ok) throw new Error(`图片读取失败：${row.model || row.name}`);
       const blob = await response.blob();
-      const size = await getBlobImageSize(blob);
-      const fit = fitImageInCell(size.width, size.height);
+      const preparedImage = await prepareExportImageBlob(blob);
+      const fit = fitImageInCell(preparedImage.width, preparedImage.height);
       return {
         ...baseImage,
-        bytes: new Uint8Array(await blob.arrayBuffer()),
+        bytes: new Uint8Array(await preparedImage.blob.arrayBuffer()),
         width: fit.width,
         height: fit.height,
         offsetX: fit.offsetX,
