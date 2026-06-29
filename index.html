@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>悍泰健身器材报价检索</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-locked">
+  <section class="auth-screen" id="auth-screen" aria-label="登录">
+    <form class="auth-card" id="login-form">
+      <p class="eyebrow">HANTAI QUOTE</p>
+      <h1>悍泰健身器材报价检索</h1>
+      <div class="auth-fields">
+        <label>
+          账户 ID
+          <input id="login-account" type="text" autocomplete="username" required>
+        </label>
+        <label>
+          密码
+          <input id="login-password" type="password" autocomplete="current-password" required>
+        </label>
+      </div>
+      <p class="auth-error" id="login-error" role="alert" aria-live="polite"></p>
+      <button class="primary-button auth-submit" type="submit">登录</button>
+    </form>
+  </section>
+
+  <a class="skip-link" href="#quote-table">跳到报价清单</a>
+
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">HANTAI QUOTE</p>
+      <h1>悍泰健身器材报价检索</h1>
+    </div>
+    <div class="topbar__meta" aria-label="产品数据概览">
+      <span id="product-count">0 款产品</span>
+      <span id="rate-meta">CNY</span>
+      <button id="logout-button" class="secondary-button" type="button">退出</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <aside class="search-panel" aria-label="产品检索">
+      <div class="field-group">
+        <label for="product-search">产品检索</label>
+        <div class="search-box">
+          <input id="product-search" type="search" autocomplete="off" placeholder="型号 / 名称 / 规格">
+          <button id="clear-search" class="icon-button" type="button" aria-label="清空检索">×</button>
+        </div>
+      </div>
+
+      <div class="filter-row" id="category-filters" aria-label="系列筛选"></div>
+
+      <div class="result-status" id="result-status" aria-live="polite"></div>
+      <div class="result-list" id="result-list" role="list"></div>
+    </aside>
+
+    <section class="quote-panel" aria-label="报价清单">
+      <div class="quote-toolbar">
+        <div class="quote-fields">
+          <label>
+            项目名称
+            <input id="project-name" type="text" value="健身器材报价单">
+          </label>
+          <label>
+            报价日期
+            <input id="quote-date" type="date">
+          </label>
+        </div>
+        <div class="toolbar-actions">
+          <button id="add-custom" class="secondary-button" type="button">自定义项</button>
+          <button id="print-quote" class="secondary-button" type="button">打印</button>
+          <button id="export-excel" class="primary-button" type="button">导出 Excel</button>
+          <button id="clear-quote" class="danger-button" type="button">清空</button>
+        </div>
+      </div>
+
+      <div class="quote-sheet" id="quote-sheet">
+        <div class="sheet-title">悍泰健身器材</div>
+        <div class="sheet-subtitle">产品信息</div>
+        <div class="table-wrap">
+          <table id="quote-table">
+            <thead>
+              <tr>
+                <th class="col-index">序号</th>
+                <th class="col-model">型号</th>
+                <th class="col-name">器械名称</th>
+                <th class="col-image">产品图片</th>
+                <th class="col-size">规格（MM)</th>
+                <th class="col-weight">重量（KG)</th>
+                <th class="col-price">单价</th>
+                <th class="col-qty">数量</th>
+                <th class="col-total">合计</th>
+                <th class="col-action no-export">操作</th>
+              </tr>
+            </thead>
+            <tbody id="quote-body"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="6" class="note-cell">此价格不含税运</td>
+                <td colspan="2" class="total-label">总计</td>
+                <td id="grand-total" class="grand-total">¥0</td>
+                <td class="no-export"></td>
+              </tr>
+              <tr>
+                <td colspan="10" class="note-row">可定制颜色</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="custom-dialog" class="custom-dialog">
+    <form method="dialog">
+      <div class="dialog-head">
+        <h2>自定义产品</h2>
+        <button class="icon-button" value="cancel" aria-label="关闭">×</button>
+      </div>
+      <div class="custom-grid">
+        <label>型号<input id="custom-model" type="text"></label>
+        <label>器械名称<input id="custom-name" type="text"></label>
+        <label>规格（MM)<input id="custom-size" type="text"></label>
+        <label>重量（KG)<input id="custom-weight" type="text"></label>
+        <label>单价<input id="custom-price" type="number" min="0" step="1"></label>
+        <label>数量<input id="custom-qty" type="number" min="1" step="1" value="1"></label>
+      </div>
+      <div class="dialog-actions">
+        <button class="secondary-button" value="cancel" type="button" id="cancel-custom">取消</button>
+        <button class="primary-button" value="default" type="submit">添加</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="auth-config.js"></script>
+  <script src="products-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
