@@ -1,5 +1,5 @@
 window.HANTAI_PRODUCT_DATA = {
-  "generatedAt": "2026-06-30T06:12:44.182Z",
+  "generatedAt": "2026-06-28T11:24:28.951Z",
   "sourcePath": "/Users/ao/Desktop/微信小程序项目/健身器材小程序/utils/data.js",
   "priceMeta": {
     "baseCurrency": "CNY",
