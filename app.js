@@ -39,6 +39,15 @@ const els = {
   loginPassword: document.querySelector('#login-password'),
   loginError: document.querySelector('#login-error'),
   logoutButton: document.querySelector('#logout-button'),
+  cartFab: document.querySelector('#cart-fab'),
+  cartFabCount: document.querySelector('#cart-fab-count'),
+  cartFabTotal: document.querySelector('#cart-fab-total'),
+  cartDrawer: document.querySelector('#cart-drawer'),
+  cartBackdrop: document.querySelector('#cart-backdrop'),
+  cartClose: document.querySelector('#cart-close'),
+  cartList: document.querySelector('#cart-list'),
+  cartDrawerCount: document.querySelector('#cart-drawer-count'),
+  cartDrawerTotal: document.querySelector('#cart-drawer-total'),
 };
 
 const currencyFormatter = new Intl.NumberFormat('zh-CN', {
@@ -280,7 +289,7 @@ function renderResults() {
           </div>
           <div class="result-actions">
             <span class="category-pill">${escapeHtml(product.categoryName || '')}</span>
-            <button class="add-button" type="button" data-add-id="${product.id}">添加</button>
+            <button class="add-button" type="button" data-add-id="${product.id}">加入购物车</button>
           </div>
         </div>
       </article>
@@ -296,10 +305,89 @@ function quoteTotal() {
   return state.quote.reduce((sum, row) => sum + rowTotal(row), 0);
 }
 
+function quoteItemCount() {
+  return state.quote.reduce((sum, row) => sum + Number(row.qty || 0), 0);
+}
+
+function updateCartSummary() {
+  const itemCount = quoteItemCount();
+  const rowCount = state.quote.length;
+  const total = currency(quoteTotal());
+  document.body.classList.toggle('has-cart-items', rowCount > 0);
+  if (els.cartFabCount) els.cartFabCount.textContent = String(itemCount);
+  if (els.cartFabTotal) els.cartFabTotal.textContent = total;
+  if (els.cartDrawerCount) els.cartDrawerCount.textContent = `${rowCount} 款 / ${itemCount} 件`;
+  if (els.cartDrawerTotal) els.cartDrawerTotal.textContent = total;
+}
+
+function renderCartUi() {
+  if (!els.cartList) return;
+  updateCartSummary();
+
+  if (!state.quote.length) {
+    els.cartList.innerHTML = '<div class="cart-empty">购物车暂无产品</div>';
+    return;
+  }
+
+  els.cartList.innerHTML = state.quote.map((row) => `
+    <article class="cart-item" data-row-id="${escapeHtml(row.rowId)}">
+      <div class="cart-item__media">
+        ${row.image ? `<img src="${escapeHtml(row.image)}" alt="${escapeHtml(row.model)} ${escapeHtml(row.name)}" loading="lazy">` : '<span>自定义</span>'}
+      </div>
+      <div class="cart-item__body">
+        <div class="cart-item__title">
+          <span>${escapeHtml(row.model)}</span>
+          <strong>${escapeHtml(row.name)}</strong>
+        </div>
+        <div class="cart-item__meta">${escapeHtml([row.size, row.weight ? `${row.weight}kg` : ''].filter(Boolean).join(' · '))}</div>
+        <div class="cart-item__controls">
+          <label>
+            单价
+            <input class="cart-price-input" data-cart-field="unitPrice" type="number" min="0" step="1" value="${Number(row.unitPrice || 0)}" aria-label="${escapeHtml(row.model)} 单价">
+          </label>
+          <label>
+            数量
+            <div class="qty-stepper cart-qty-stepper">
+              <button class="qty-stepper__button" type="button" data-cart-qty-delta="-1" aria-label="${escapeHtml(row.model)} 数量减 1">-</button>
+              <input class="qty-input" data-cart-field="qty" type="number" min="1" step="1" value="${Number(row.qty || 1)}" aria-label="${escapeHtml(row.model)} 数量">
+              <button class="qty-stepper__button" type="button" data-cart-qty-delta="1" aria-label="${escapeHtml(row.model)} 数量加 1">+</button>
+            </div>
+          </label>
+        </div>
+        <div class="cart-item__foot">
+          <span class="cart-row-total">${currency(rowTotal(row))}</span>
+          <button class="cart-remove" type="button" data-cart-remove-row="${escapeHtml(row.rowId)}">删除</button>
+        </div>
+      </div>
+    </article>
+  `).join('');
+}
+
+function setCartOpen(open) {
+  if (!els.cartDrawer || !els.cartBackdrop || !els.cartFab) return;
+  document.body.classList.toggle('cart-open', open);
+  els.cartFab.setAttribute('aria-expanded', String(open));
+  els.cartDrawer.hidden = !open;
+  els.cartBackdrop.hidden = !open;
+  els.cartDrawer.setAttribute('aria-hidden', String(!open));
+  if (open) {
+    renderCartUi();
+    window.setTimeout(() => els.cartClose && els.cartClose.focus(), 0);
+  }
+}
+
+function pulseCartFab() {
+  if (!els.cartFab) return;
+  els.cartFab.classList.remove('cart-fab--pulse');
+  void els.cartFab.offsetWidth;
+  els.cartFab.classList.add('cart-fab--pulse');
+}
+
 function renderQuote() {
   if (!state.quote.length) {
     els.quoteBody.innerHTML = '<tr class="empty-row"><td colspan="10">暂无产品</td></tr>';
     els.grandTotal.textContent = currency(0);
+    renderCartUi();
     saveState();
     return;
   }
@@ -326,6 +414,7 @@ function renderQuote() {
   `).join('');
 
   els.grandTotal.textContent = currency(quoteTotal());
+  renderCartUi();
   saveState();
 }
 
@@ -339,6 +428,7 @@ function addProductById(id) {
     state.quote.push(productToQuoteRow(product));
   }
   renderQuote();
+  pulseCartFab();
 }
 
 function syncQuoteTotals() {
@@ -347,7 +437,13 @@ function syncQuoteTotals() {
     const totalCell = tr.querySelector('.row-total');
     if (row && totalCell) totalCell.textContent = currency(rowTotal(row));
   });
+  document.querySelectorAll('.cart-item[data-row-id]').forEach((item) => {
+    const row = state.quote.find((quoteRow) => quoteRow.rowId === item.dataset.rowId);
+    const totalCell = item.querySelector('.cart-row-total');
+    if (row && totalCell) totalCell.textContent = currency(rowTotal(row));
+  });
   els.grandTotal.textContent = currency(quoteTotal());
+  updateCartSummary();
   saveState();
 }
 
@@ -358,6 +454,9 @@ function setRowQuantity(rowId, nextQty) {
   const tr = Array.from(document.querySelectorAll('tr[data-row-id]')).find((item) => item.dataset.rowId === rowId);
   const input = tr && tr.querySelector('input[data-field="qty"]');
   if (input) input.value = row.qty;
+  const cartItem = Array.from(document.querySelectorAll('.cart-item[data-row-id]')).find((item) => item.dataset.rowId === rowId);
+  const cartInput = cartItem && cartItem.querySelector('input[data-cart-field="qty"]');
+  if (cartInput) cartInput.value = row.qty;
   syncQuoteTotals();
 }
 
@@ -1209,6 +1308,75 @@ function bindEvents() {
     if (!button) return;
     state.quote = state.quote.filter((row) => row.rowId !== button.dataset.removeRow);
     renderQuote();
+  });
+
+  if (els.cartFab) {
+    els.cartFab.addEventListener('click', () => setCartOpen(true));
+  }
+
+  if (els.cartClose) {
+    els.cartClose.addEventListener('click', () => setCartOpen(false));
+  }
+
+  if (els.cartBackdrop) {
+    els.cartBackdrop.addEventListener('click', () => setCartOpen(false));
+  }
+
+  if (els.cartList) {
+    els.cartList.addEventListener('input', (event) => {
+      const input = event.target.closest('input[data-cart-field]');
+      if (!input) return;
+      const item = input.closest('.cart-item[data-row-id]');
+      const row = state.quote.find((quoteRow) => quoteRow.rowId === item.dataset.rowId);
+      if (!row) return;
+      const value = Number(input.value || 0);
+      row[input.dataset.cartField] = input.dataset.cartField === 'qty' ? Math.max(1, value) : Math.max(0, value);
+      const tr = Array.from(document.querySelectorAll('tr[data-row-id]')).find((tableRow) => tableRow.dataset.rowId === row.rowId);
+      const tableInput = tr && tr.querySelector(`input[data-field="${input.dataset.cartField}"]`);
+      if (tableInput) tableInput.value = row[input.dataset.cartField];
+      syncQuoteTotals();
+    });
+
+    els.cartList.addEventListener('change', (event) => {
+      const input = event.target.closest('input[data-cart-field]');
+      if (!input) return;
+      const item = input.closest('.cart-item[data-row-id]');
+      const row = state.quote.find((quoteRow) => quoteRow.rowId === item.dataset.rowId);
+      if (!row) return;
+      input.value = Number(row[input.dataset.cartField] || (input.dataset.cartField === 'qty' ? 1 : 0));
+    });
+
+    els.cartList.addEventListener('click', (event) => {
+      const qtyButton = event.target.closest('button[data-cart-qty-delta]');
+      if (qtyButton) {
+        const item = qtyButton.closest('.cart-item[data-row-id]');
+        const row = state.quote.find((quoteRow) => quoteRow.rowId === item.dataset.rowId);
+        if (!row) return;
+        setRowQuantity(row.rowId, Number(row.qty || 1) + Number(qtyButton.dataset.cartQtyDelta || 0));
+        return;
+      }
+
+      const removeButton = event.target.closest('button[data-cart-remove-row]');
+      if (!removeButton) return;
+      state.quote = state.quote.filter((row) => row.rowId !== removeButton.dataset.cartRemoveRow);
+      renderQuote();
+    });
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.body.classList.contains('cart-open')) {
+      setCartOpen(false);
+    }
+  });
+
+  document.querySelectorAll('[data-cart-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const action = button.dataset.cartAction;
+      if (action === 'custom') openCustomDialog();
+      if (action === 'print') window.print();
+      if (action === 'export') exportExcel();
+      if (action === 'clear') clearQuote();
+    });
   });
 
   [els.projectName, els.quoteDate].forEach((input) => input.addEventListener('input', saveState));
