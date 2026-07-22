@@ -84,6 +84,11 @@ function currency(value) {
   return currencyFormatter.format(Number(value || 0));
 }
 
+function productPriceLabel(product) {
+  const price = Number(product.unitPrice || 0);
+  return price > 0 ? currency(price) : (product.displayPrice || '价格待定');
+}
+
 function todayIso() {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -285,7 +290,7 @@ function renderResults() {
           </div>
           <div class="result-meta">
             <span>${escapeHtml(metaParts.join(' · ') || product.material || '')}</span>
-            <span class="result-price">${currency(product.unitPrice)}</span>
+            <span class="result-price">${escapeHtml(productPriceLabel(product))}</span>
           </div>
           <div class="result-actions">
             <span class="category-pill">${escapeHtml(product.categoryName || '')}</span>
