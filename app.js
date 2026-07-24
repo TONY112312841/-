@@ -86,7 +86,48 @@ function currency(value) {
 
 function productPriceLabel(product) {
   const price = Number(product.unitPrice || 0);
-  return price > 0 ? currency(price) : (product.displayPrice || '价格待定');
+  const unit = String(product.priceUnit || '').trim();
+  return price > 0
+    ? `${currency(price)}${unit ? `/${unit}` : ''}`
+    : (product.displayPrice || '价格待定');
+}
+
+function humanizeProductDetail(value) {
+  return String(value || '')
+    .replace(/\s*\+\s*/g, ' / ')
+    .replace(/\s*\*\s*/g, ' × ')
+    .replace(/\s*｜\s*/g, ' · ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function productSizeDetail(product) {
+  const raw = String(product.size || '').trim();
+  const values = raw.includes('+') ? raw.split('+').map((part) => Number(part.trim())) : [];
+  const isNumericSequence = values.length >= 5 && values.every(Number.isFinite);
+
+  if (isNumericSequence) {
+    const step = values[1] - values[0];
+    const hasRegularStep = step > 0 && values.slice(2).every((value, index) => (
+      Math.abs((value - values[index + 1]) - step) < 0.0001
+    ));
+    if (hasRegularStep) {
+      const unit = String(product.priceUnit || '').trim();
+      const unitText = unit ? ` ${unit}` : '';
+      return ['可选规格', `${values[0]}–${values[values.length - 1]}${unitText}（每 ${step}${unitText} 一档）`];
+    }
+  }
+
+  return ['规格', humanizeProductDetail(raw)];
+}
+
+function productDetailRows(product) {
+  const rows = [];
+  if (product.size) rows.push(productSizeDetail(product));
+  if (product.weight) rows.push(['重量', `${humanizeProductDetail(product.weight)} kg`]);
+  if (!rows.length && product.material) rows.push(['说明', humanizeProductDetail(product.material)]);
+  if (!rows.length) rows.push(['说明', '产品资料待补充']);
+  return rows;
 }
 
 function todayIso() {
@@ -211,6 +252,7 @@ function productToQuoteRow(product, qty = 1) {
     size: product.size || '',
     weight: product.weight || '',
     unitPrice: Number(product.unitPrice || 0),
+    priceUnit: product.priceUnit || '',
     qty: Number(qty || 1),
     categoryName: product.categoryName || '',
     custom: Boolean(product.custom),
@@ -279,7 +321,7 @@ function renderResults() {
   const results = getFilteredProducts();
   els.resultStatus.textContent = `${results.length} 个匹配`;
   els.resultList.innerHTML = results.map((product) => {
-    const metaParts = [product.size, product.weight ? `${product.weight}kg` : ''].filter(Boolean);
+    const detailRows = productDetailRows(product);
     return `
       <article class="result-item" role="listitem">
         <img class="result-image" src="${escapeHtml(product.image)}" alt="${escapeHtml(product.fullName)}" loading="lazy">
@@ -288,13 +330,20 @@ function renderResults() {
             <span class="result-model">${escapeHtml(product.model)}</span>
             <span class="result-name">${escapeHtml(product.name)}</span>
           </div>
-          <div class="result-meta">
-            <span>${escapeHtml(metaParts.join(' · ') || product.material || '')}</span>
-            <span class="result-price">${escapeHtml(productPriceLabel(product))}</span>
+          <div class="result-details">
+            ${detailRows.map(([label, value]) => `
+              <div class="result-detail">
+                <span class="result-detail__label">${escapeHtml(label)}</span>
+                <span class="result-detail__value">${escapeHtml(value)}</span>
+              </div>
+            `).join('')}
           </div>
           <div class="result-actions">
             <span class="category-pill">${escapeHtml(product.categoryName || '')}</span>
-            <button class="add-button" type="button" data-add-id="${product.id}">加入购物车</button>
+            <div class="result-purchase">
+              <span class="result-price">${escapeHtml(productPriceLabel(product))}</span>
+              <button class="add-button" type="button" data-add-id="${escapeHtml(product.id)}">加入购物车</button>
+            </div>
           </div>
         </div>
       </article>
@@ -347,8 +396,8 @@ function renderCartUi() {
         <div class="cart-item__meta">${escapeHtml([row.size, row.weight ? `${row.weight}kg` : ''].filter(Boolean).join(' · '))}</div>
         <div class="cart-item__controls">
           <label>
-            单价
-            <input class="cart-price-input" data-cart-field="unitPrice" type="number" min="0" step="1" value="${Number(row.unitPrice || 0)}" aria-label="${escapeHtml(row.model)} 单价">
+            单价${row.priceUnit ? `（元/${escapeHtml(row.priceUnit)}）` : ''}
+            <input class="cart-price-input" data-cart-field="unitPrice" type="number" min="0" step="0.1" value="${Number(row.unitPrice || 0)}" aria-label="${escapeHtml(row.model)} 单价">
           </label>
           <label>
             数量
@@ -405,7 +454,12 @@ function renderQuote() {
       <td class="quote-image-cell">${row.image ? `<img class="quote-image" src="${escapeHtml(row.image)}" alt="${escapeHtml(row.model)} ${escapeHtml(row.name)}" loading="lazy">` : ''}</td>
       <td class="text-cell">${escapeHtml(row.size)}</td>
       <td class="center-cell">${escapeHtml(row.weight)}</td>
-      <td><input class="price-input" data-field="unitPrice" type="number" min="0" step="1" value="${Number(row.unitPrice || 0)}" aria-label="${escapeHtml(row.model)} 单价"></td>
+      <td>
+        <div class="price-editor">
+          <input class="price-input" data-field="unitPrice" type="number" min="0" step="0.1" value="${Number(row.unitPrice || 0)}" aria-label="${escapeHtml(row.model)} 单价">
+          ${row.priceUnit ? `<span class="price-unit">元/${escapeHtml(row.priceUnit)}</span>` : ''}
+        </div>
+      </td>
       <td>
         <div class="qty-stepper" aria-label="${escapeHtml(row.model)} 数量调整">
           <button class="qty-stepper__button" type="button" data-qty-delta="-1" aria-label="${escapeHtml(row.model)} 数量减 1">-</button>
@@ -712,7 +766,7 @@ function buildExportTable(imageMap = new Map()) {
       <td class="picture-cell">${row.image ? `<img class="product-photo" src="${escapeHtml(imageMap.get(row.rowId) || getExportImageUrl(row.image))}" style="max-width:${EXPORT_IMAGE_WIDTH}px;max-height:${EXPORT_IMAGE_HEIGHT}px;width:auto;height:auto;object-fit:contain;">` : ''}</td>
       <td>${escapeHtml(row.size)}</td>
       <td>${escapeHtml(row.weight)}</td>
-      <td>${Number(row.unitPrice || 0)}</td>
+      <td>${Number(row.unitPrice || 0)}${row.priceUnit ? `/${escapeHtml(row.priceUnit)}` : ''}</td>
       <td>${Number(row.qty || 0)}</td>
       <td>${rowTotal(row)}</td>
     </tr>
@@ -902,7 +956,9 @@ function buildXlsxSheetXml(images) {
       imageRowIds.has(row.rowId) ? xmlBlankCell(3, rowIndex, 4) : xmlInlineCell(3, rowIndex, '', 4),
       xmlInlineCell(4, rowIndex, row.size, 4),
       xmlMaybeNumberCell(5, rowIndex, row.weight, 4),
-      xmlNumberCell(6, rowIndex, row.unitPrice, 5),
+      row.priceUnit
+        ? xmlInlineCell(6, rowIndex, `${Number(row.unitPrice || 0)}/${row.priceUnit}`, 5)
+        : xmlNumberCell(6, rowIndex, row.unitPrice, 5),
       xmlNumberCell(7, rowIndex, row.qty, 4),
       xmlNumberCell(8, rowIndex, rowTotal(row), 5),
     ];

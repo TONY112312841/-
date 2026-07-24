@@ -351,14 +351,33 @@ h1 {
   font-weight: 700;
 }
 
-.result-meta {
+.result-details {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  align-items: end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.result-detail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.result-detail__label {
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.result-detail__value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .result-price {
@@ -368,15 +387,25 @@ h1 {
 }
 
 .result-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 8px;
+  min-width: 0;
+}
+
+.result-purchase {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  min-width: 0;
 }
 
 .category-pill {
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .add-button,
@@ -562,6 +591,19 @@ th {
   padding: 0 7px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.price-editor {
+  display: grid;
+  gap: 3px;
+}
+
+.price-unit {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .qty-stepper {
@@ -1138,14 +1180,11 @@ th {
     line-height: 1.24;
   }
 
-  .result-meta {
-    grid-template-columns: 1fr;
-    gap: 5px;
+  .result-detail {
     font-size: 13px;
   }
 
   .result-price {
-    justify-self: start;
     font-size: 16px;
   }
 
